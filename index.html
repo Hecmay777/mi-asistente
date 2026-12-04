@@ -209,6 +209,11 @@
   .barras.grande small { color: #5b6670; font-weight: 500; }
   .camino-ini { display: flex; gap: 10px; align-items: center; background: var(--tarjeta); border-radius: 14px; padding: 9px 12px; font-size: 14px; box-shadow: var(--sombra); min-width: 0; margin-top: 8px; }
   .camino-ini span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .paq-viejo { opacity: .45; transition: opacity .2s; }
+  .comprobando { color: var(--suave); font-size: 13px; }
+  .comprobando span:first-child { display: inline-block; animation: girar 1.2s linear infinite; }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .comprobando span:first-child { animation: none; } }
   .camino-ini b { flex: none; font-size: 12.5px; color: var(--marca); }
 
   /* Ficha */
@@ -450,17 +455,21 @@ function inicioHtml() {
   var mes = pend.filter(function (f) { return f.dias >= 0 && f.dias <= 30; }).length;
   var h = '';
   var recs = paquetesRecoger(), urgentes = recs.filter(function (q) { return q.quedan != null && q.quedan <= 1; });
-  h += urgentes.map(recogerHtml).join('');
+  // Mientras miro el correo, lo guardado de la última vez se ve atenuado: puede haber cambiado
+  var viejo = paquetes !== null && !cargarPaquetes.fresco;
+  var envolver = function (html) { return html && viejo ? '<div class="paq-viejo">' + html + '</div>' : html; };
+  h += envolver(urgentes.map(recogerHtml).join(''));
   if (prox) {
     h += '<button class="proximo" data-id="' + esc(prox.id) + '"><span class="eti">Lo próximo</span>' +
       '<span class="fila-p"><span class="num">' + (prox.dias <= 0 ? (prox.dias === 0 ? 'Hoy' : -prox.dias) : prox.dias) + '<small>' + (prox.dias === 0 ? '' : prox.dias < 0 ? 'días vencido' : prox.dias === 1 ? 'día' : 'días') + '</small></span>' +
       '<span class="que">' + esc(prox.que) + '<span>' + cat(prox).e + ' ' + (edadTexto(prox) ? edadTexto(prox) + ' · ' : '') + bonita(prox.fecha) + '</span></span></span>' +
       '<span class="barra"><i style="width:' + Math.round(progreso(prox) * 100) + '%"></i></span></button>';
   }
-  h += recs.filter(function (q) { return urgentes.indexOf(q) < 0; }).map(recogerHtml).join('');
+  h += envolver(recs.filter(function (q) { return urgentes.indexOf(q) < 0; }).map(recogerHtml).join(''));
   if (paquetes === null) h += '<div class="camino-ini"><span aria-hidden="true">📦</span><span>Mirando si tienes paquetes por recoger…</span></div>';
-  else if (cargarPaquetes.error && !recs.length) h += '<button class="camino-ini" id="reintentarPaq" style="width:100%;border:0;text-align:left"><span aria-hidden="true">📦</span><span>No he podido mirar tus paquetes</span><b>Reintentar</b></button>';
-  h += caminoInicioHtml();
+  else if (cargarPaquetes.error) h += '<button class="camino-ini" id="reintentarPaq" style="width:100%;border:0;text-align:left"><span aria-hidden="true">📦</span><span>' + (recs.length || caminoInicioHtml() ? 'No he podido actualizar tus paquetes' : 'No he podido mirar tus paquetes') + '</span><b>Reintentar</b></button>';
+  else if (viejo) h += '<div class="camino-ini comprobando"><span aria-hidden="true">↻</span><span>Comprobando tus paquetes en el correo…</span></div>';
+  h += envolver(caminoInicioHtml());
   h += '<div class="contadores">' +
     '<button class="contador alerta" data-foco="vencido" aria-pressed="' + (vista.foco === 'vencido') + '"><b>' + vencido + '</b><span>Vencido</span></button>' +
     '<button class="contador aviso" data-foco="semana" aria-pressed="' + (vista.foco === 'semana') + '"><b>' + semana + '</b><span>Esta semana</span></button>' +
@@ -639,11 +648,15 @@ function paquetesHtml() {
   h += recoger.length ? '<div class="lista">' + recoger.map(function (q) { return q.ejemplo ? tarjeta(q) : recogerHtml(q); }).join('') + '</div>' : '<div class="nada-paq">Nada pendiente de recoger ✓</div>';
   h += '<div class="grupo"><span>En camino</span><span>' + camino.length + '</span></div>';
   h += camino.length ? '<div class="lista">' + camino.map(tarjeta).join('') + '</div>' : '<div class="nada-paq">No hay envíos en camino</div>';
+  if (!cargarPaquetes.fresco) {
+    if (!cargarPaquetes.va && !cargarPaquetes.error) cargarPaquetes();
+    h = '<div class="camino-ini comprobando"><span aria-hidden="true">↻</span><span>Comprobando tus paquetes en el correo…</span></div><div class="paq-viejo">' + h + '</div>';
+  }
   return h;
 }
 function cargarPaquetes() {
   if (cargarPaquetes.va) return; cargarPaquetes.va = true;
-  api.paquetes().then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar) pintar(); },
+  api.paquetes().then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; cargarPaquetes.fresco = true; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar) pintar(); },
     function () { cargarPaquetes.va = false; cargarPaquetes.error = true; if (paquetes === null) paquetes = []; if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar) pintar(); if (vista.tab === 'paquetes') aviso('No he podido mirar el correo'); });
 }
 
