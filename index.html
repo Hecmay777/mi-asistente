@@ -196,7 +196,7 @@
   .recoger .codigo { font: 800 20px/1.1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; user-select: all; }
   .recoger .botones { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .recoger .botones .btn { padding: 11px 12px; font-size: 14px; }
-  .recoger .botones a { display: grid; place-items: center; padding: 0 12px; border-radius: 14px; background: var(--gris-suave); color: var(--tinta); font-weight: 600; font-size: 14px; text-decoration: none; }
+  .recoger .botones a, .recoger .botones .btn[data-correo] { border: 0; display: grid; place-items: center; padding: 0 12px; border-radius: 14px; background: var(--gris-suave); color: var(--tinta); font-weight: 600; font-size: 14px; text-decoration: none; }
   .btn-marcar { background: transparent; color: var(--marca); box-shadow: inset 0 0 0 2px var(--marca); }
   .btn-marcar.confirmar { background: var(--marca); color: var(--sobre-marca); box-shadow: none; }
   .barras { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; padding: 0; background: none; color: var(--tinta); font: inherit; font-size: 14px; text-align: left; min-height: 40px; }
@@ -217,6 +217,16 @@
   .camino-ini b { flex: none; font-size: 12.5px; color: var(--marca); }
   a.camino-ini { color: inherit; text-decoration: none; }
   a.camino-ini i { flex: none; font-style: normal; color: var(--suave); font-size: 13px; }
+  .paq-ini { margin-top: 8px; }
+  .paquete.toca { cursor: pointer; text-align: left; font: inherit; color: inherit; border: 0; width: 100%; }
+  .paquete .ver { font-size: 13.5px; font-weight: 700; color: var(--marca); }
+  .correo-cab { background: var(--tarjeta); border-radius: 20px; box-shadow: var(--sombra); padding: 16px; display: grid; gap: 8px; min-width: 0; }
+  .correo-cab h2 { margin: 0; font-size: 18px; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+  .correo-cab .det { font-size: 13.5px; color: var(--suave); }
+  .correo-botones { display: grid; gap: 8px; margin-top: 12px; }
+  .correo-botones a { display: block; text-align: center; background: var(--marca); color: #fff; font-weight: 700; text-decoration: none; border-radius: 12px; padding: 12px; }
+  .correo-texto { background: var(--tarjeta); border-radius: 20px; box-shadow: var(--sombra); padding: 16px; margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.5; min-width: 0; }
+  .correo-gmail { display: block; text-align: center; margin: 14px 0 6px; font-size: 13.5px; color: var(--suave); }
   .abre-correo { position: fixed; inset: auto 12px calc(16px + env(safe-area-inset-bottom, 0px)) 12px; z-index: 50; background: var(--tarjeta); border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.25); padding: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .abre-correo span { flex: 1 1 160px; font-size: 14px; }
   .abre-correo a, .abre-correo button { border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-weight: 700; text-decoration: none; }
@@ -364,7 +374,8 @@ var api = {
   hechoRec: function (id) { return cambiar('hechoRec', id); },
   recogido: function (id) { return cambiar('recogido', id); },
   nuevoRec: function (d) { return cambiar('nuevoRec', d); },
-  entenderRec: function (d) { return cambiar('entenderRec', d); }
+  entenderRec: function (d) { return cambiar('entenderRec', d); },
+  correo: function (id) { return cambiar('correo', id); }
 };
 
 /* ============ NAVEGACIÓN (el botón «atrás» se queda dentro de la app) ============ */
@@ -383,7 +394,7 @@ var nav = (function () {
 
 /* ============ ESTADO ============ */
 var datos = [], paquetes = null, recordatorios = [];
-var vista = { tab: 'inicio', filtro: 'Todo', foco: '', ficha: '', editar: null };
+var vista = { tab: 'inicio', filtro: 'Todo', foco: '', ficha: '', editar: null, correo: '' };
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function aviso(t) { var a = $('toast'); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(function () { a.hidden = true; }, 2200); }
@@ -432,7 +443,7 @@ function pintar() {
   if (vista.ajustes) return pintarAjustes();
   if (dictado && !(vista.editar && vista.editar.tipo === 'rec')) { try { dictado.abort(); } catch (e) {} dictado = null; }
   var p = $('pantalla');
-  var sub = !!(vista.ficha || vista.editar || vista.ajustes);
+  var sub = !!(vista.ficha || vista.editar || vista.correo || vista.ajustes);
   $('atras').hidden = !sub;
   $('hoyTxt').hidden = sub;
   $('ajustes').hidden = sub; $('refrescar').hidden = sub;
@@ -445,6 +456,7 @@ function pintar() {
   var demo = PREVIA ? '<div class="demo">Vista previa con tus fechas. Puedes tocarlo todo, pero aquí no se guarda nada ni se envían avisos.</div>' : '';
   if (vista.editar && vista.editar.tipo === 'rec') { $('titulo').textContent = 'Nuevo recordatorio'; p.innerHTML = recFormHtml(vista.editar); prepararRecForm(); }
   else if (vista.editar) { $('titulo').textContent = vista.editar.id ? 'Editar' : 'Nueva fecha'; p.innerHTML = formHtml(vista.editar); prepararForm(); }
+  else if (vista.correo) { $('titulo').textContent = 'Correo'; p.innerHTML = correoHtml(vista.correo); }
   else if (vista.ficha) { var f = datos.filter(function (x) { return x.id === vista.ficha; })[0]; if (!f) { vista.ficha = ''; return pintar(); } $('titulo').textContent = f.categoria || 'Detalle'; p.innerHTML = fichaHtml(f); prepararFicha(f); }
   else if (vista.tab === 'calendario') { $('titulo').textContent = 'Calendario'; p.innerHTML = demo + calendarioHtml(); }
   else if (vista.tab === 'paquetes') { $('titulo').textContent = 'Paquetes'; p.innerHTML = demo + paquetesHtml(); }
@@ -615,20 +627,47 @@ function enlaceGmail(id) {
 function idCorreo(q) { return q.ejemplo ? '' : q.correo || (/#all\/([\w-]+)/.exec(q.enlace || '') || [])[1] || ''; }
 function enlaceCorreoHtml(q, texto) {
   var id = idCorreo(q);
-  if (!id) return '';
-  var android = /Android/i.test(navigator.userAgent);
-  return '<a href="' + esc(enlaceGmail(id)) + '"' + (android ? '' : ' target="_blank" rel="noopener"') + '>' + texto + '</a>';
+  return id ? '<button type="button" class="btn" data-correo="' + esc(id) + '">' + texto + '</button>' : '';
 }
+function abrirCorreo(id) { ir({ correo: id, ficha: '', editar: null }); }
 function caminoInicioHtml() {
   var l = (paquetes || []).filter(function (q) { return q.tipo === 'camino' && !q.ejemplo; });
-  return l.slice(0, 3).map(function (q) {
-    var id = idCorreo(q), android = /Android/i.test(navigator.userAgent);
-    return (id ? '<a class="camino-ini" href="' + esc(enlaceGmail(id)) + '"' + (android ? '' : ' target="_blank" rel="noopener"') + ' aria-label="' + esc(q.asunto + ', ' + q.estado + '. Abrir el correo') + '">' : '<div class="camino-ini">') +
-      '<span aria-hidden="true">🚚</span><span>' + esc(q.asunto) + '</span><b>' + esc(q.estado) + '</b>' + (id ? '<i aria-hidden="true">✉ ›</i></a>' : '</div>');
-  }).join('');
+  return l.length ? '<div class="lista paq-ini">' + l.slice(0, 4).map(tarjetaCamino).join('') + '</div>' : '';
+}
+/** Tarjeta de un envío en camino (Inicio y pestaña Paquetes): toda ella abre su correo. */
+function tarjetaCamino(q) {
+  var esCamino = q.tipo === 'camino', id = idCorreo(q);
+  var urgente = /fallida|fallido|aduana|pago|direcci|caducado|debería/i.test(q.estado);
+  var clase = urgente ? 'd-rojo' : esCamino ? (/hoy/i.test(q.estado) ? 'd-ambar' : 'd-verde') : 'd-ambar';
+  var etiqueta = id ? 'button type="button" class="paquete toca" data-correo="' + esc(id) + '" aria-label="' + esc(q.asunto + ', ' + q.estado + '. Ver el correo') + '"' : 'article class="paquete"';
+  return '<' + etiqueta + '><div class="cab"><span class="icono" style="background:var(--c-' + (esCamino ? 'seg' : 'coche') + '-s)" aria-hidden="true">' + (esCamino ? '🚚' : '📦') + '</span>' +
+    '<div class="texto" style="flex:1;min-width:0"><b>' + esc(q.asunto) + '</b><div class="det">' + esc(q.remitente) + (q.fecha ? ' · ' + bonita(q.fecha) : '') + '</div></div>' +
+    '<span class="estado ' + clase + '">' + esc(q.estado) + '</span></div>' +
+    (q.detalle ? '<div class="det">' + esc(q.detalle) + (q.ejemplo ? ' <i>(ejemplo)</i>' : '') + '</div>' : '') +
+    (id ? '<span class="ver">✉ Ver el correo ›</span>' : '') + (id ? '</button>' : '</article>');
+}
+
+/* ---------- El correo de un aviso, leído dentro de la app ---------- */
+var correos = {};
+function correoHtml(id) {
+  var c = correos[id];
+  if (!c) {
+    correos[id] = { cargando: true };
+    api.correo(id).then(function (d) { correos[id] = d; if (vista.correo === id) pintar(); },
+      function (e) { correos[id] = { error: e.message || 'Sin conexión' }; if (vista.correo === id) pintar(); });
+    c = correos[id];
+  }
+  var gmail = '<a class="correo-gmail" href="https://mail.google.com/mail/u/0/#all/' + esc(id) + '" target="_blank" rel="noopener">Abrir en Gmail</a>';
+  if (c.cargando) return '<div class="vacio">✉ Abriendo el correo…</div>';
+  if (c.error) { delete correos[id]; return '<div class="vacio">No he podido abrir el correo (' + esc(c.error) + ').</div>' + gmail; }
+  var f = c.fecha ? aFecha(c.fecha.slice(0, 10)) : null;
+  return '<div class="correo-cab"><h2>' + esc(c.asunto) + '</h2><div class="det">' + esc(c.de) + (f ? ' · ' + DIAS_SEM[f.getDay()] + ' ' + f.getDate() + ' ' + MESC[f.getMonth()] + ', ' + c.fecha.slice(11, 16) : '') + '</div></div>' +
+    (c.enlaces && c.enlaces.length ? '<div class="correo-botones">' + c.enlaces.map(function (e) { return '<a href="' + esc(e.url) + '" target="_blank" rel="noopener">' + esc(e.texto) + ' ↗</a>'; }).join('') + '</div>' : '') +
+    '<div class="correo-texto">' + esc(c.texto || '') + '</div>' + gmail;
 }
 function prepararPaquetes() {
   if ($('reintentarPaq')) $('reintentarPaq').onclick = function () { cargarPaquetes.error = false; if (paquetes && !paquetes.length) paquetes = null; pintar(); cargarPaquetes(); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-correo]'), function (b) { b.onclick = function () { abrirCorreo(b.getAttribute('data-correo')); }; });
   Array.prototype.forEach.call(document.querySelectorAll('[data-barras]'), function (b) {
     b.onclick = function () {
       var g = b.classList.toggle('grande');
@@ -653,16 +692,7 @@ function paquetesHtml() {
   var recoger = paquetes.filter(function (q) { return q.tipo !== 'camino'; });
   var camino = paquetes.filter(function (q) { return q.tipo === 'camino'; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
   if (!paquetes.length) return '<div class="vacio">📦 No tienes paquetes en camino ni pendientes de recoger.<br>Lo reviso cada día a las 8:00 y a las 17:00.</div>';
-  function tarjeta(q) {
-    var esCamino = q.tipo === 'camino';
-    var urgente = /fallida|aduana|pago|direcci|caducado|debería/i.test(q.estado);
-    var clase = urgente ? 'd-rojo' : esCamino ? (/hoy/i.test(q.estado) ? 'd-ambar' : 'd-verde') : 'd-ambar';
-    return '<article class="paquete"><div class="cab"><span class="icono" style="background:var(--c-' + (esCamino ? 'seg' : 'coche') + '-s)" aria-hidden="true">' + (esCamino ? '🚚' : '📦') + '</span>' +
-      '<div class="texto" style="flex:1;min-width:0"><b>' + esc(q.asunto) + '</b><div class="det">' + esc(q.remitente) + (q.fecha ? ' · ' + bonita(q.fecha) : '') + '</div></div>' +
-      '<span class="estado ' + clase + '">' + esc(q.estado) + '</span></div>' +
-      (q.detalle ? '<div class="det">' + esc(q.detalle) + (q.ejemplo ? ' <i>(ejemplo)</i>' : '') + '</div>' : '') +
-      enlaceCorreoHtml(q, 'Abrir el correo →') + '</article>';
-  }
+  var tarjeta = tarjetaCamino;
   var h = '';
   h += '<div class="grupo"><span>Para recoger</span><span>' + recoger.length + '</span></div>';
   recoger = paquetesRecoger().concat(recoger.filter(function (q) { return q.ejemplo; }));
@@ -678,8 +708,8 @@ function paquetesHtml() {
 }
 function cargarPaquetes() {
   if (cargarPaquetes.va) return; cargarPaquetes.va = true;
-  api.paquetes().then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; cargarPaquetes.fresco = true; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar) pintar(); },
-    function () { cargarPaquetes.va = false; cargarPaquetes.error = true; if (paquetes === null) paquetes = []; if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar) pintar(); if (vista.tab === 'paquetes') aviso('No he podido mirar el correo'); });
+  api.paquetes().then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; cargarPaquetes.fresco = true; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar && !vista.correo) pintar(); },
+    function () { cargarPaquetes.va = false; cargarPaquetes.error = true; if (paquetes === null) paquetes = []; if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar && !vista.correo) pintar(); if (vista.tab === 'paquetes') aviso('No he podido mirar el correo'); });
 }
 
 function cumplesHtml() {
@@ -922,7 +952,7 @@ function probarYGuardar(cfg) {
   ocupado(true, 'Comprobando…');
   leer('comprobar', cfg).then(function () {
     config = cfg; guardarConfig(cfg); ocupado(false);
-    vista.tab = 'inicio'; vista.ficha = ''; vista.editar = null; vista.ajustes = false; nav.push(estadoActual());
+    vista.tab = 'inicio'; vista.ficha = ''; vista.editar = null; vista.correo = ''; vista.ajustes = false; nav.push(estadoActual());
     aviso('Conectada ✓');
     $('pantalla').innerHTML = '<div class="vacio">Cargando tus fechas…</div>';
     return recargar().then(pintar);
@@ -932,7 +962,7 @@ function probarYGuardar(cfg) {
   });
 }
 
-function abrirAjustes() { ir({ ajustes: true, ficha: '', editar: null }); }
+function abrirAjustes() { ir({ ajustes: true, ficha: '', editar: null, correo: '' }); }
 function pintarAjustes() {
   $('titulo').textContent = 'Ajustes';
   ['atras'].forEach(function (id) { $(id).hidden = false; });
@@ -984,7 +1014,7 @@ function recargar() {
 }
 
 /* Navegación: cada pantalla queda en el historial, así «atrás» vuelve a la anterior sin salir de la app */
-function estadoActual() { return { tab: vista.tab, ficha: vista.ficha || '', editar: !!vista.editar, ajustes: !!vista.ajustes }; }
+function estadoActual() { return { tab: vista.tab, ficha: vista.ficha || '', editar: !!vista.editar, correo: vista.correo || '', ajustes: !!vista.ajustes }; }
 function ir(cambios) {
   Object.assign(vista, cambios);
   nav.push(estadoActual()); pintar(); window.scrollTo(0, 0);
@@ -1001,13 +1031,14 @@ nav.onChange(function (st) {
     // Ya no queda pantalla anterior: el primer «atrás» avisa y el segundo sale
     if (Date.now() - ultimaSalida < 2500) { nav.back(); return; }
     ultimaSalida = Date.now();
-    vista.tab = 'inicio'; vista.ficha = ''; vista.editar = null; vista.foco = ''; vista.ajustes = false;
+    vista.tab = 'inicio'; vista.ficha = ''; vista.editar = null; vista.foco = ''; vista.correo = ''; vista.ajustes = false;
     nav.push(estadoActual()); pintar(); window.scrollTo(0, 0);
     aviso('Pulsa «atrás» otra vez para salir');
     return;
   }
   vista.editar = st.editar && vista.editar ? vista.editar : null;
   vista.ficha = st.ficha || '';
+  vista.correo = st.correo || '';
   vista.ajustes = !!st.ajustes;
   vista.tab = st.tab || 'inicio';
   pintar(); window.scrollTo(0, 0);
@@ -1022,26 +1053,14 @@ $('refrescar').onclick = function () {
 Array.prototype.forEach.call(document.querySelectorAll('.pestanas button'), function (b) {
   b.onclick = function () {
     var t = b.getAttribute('data-tab');
-    if (t === vista.tab && !vista.ficha && !vista.editar) { window.scrollTo(0, 0); return; }
+    if (t === vista.tab && !vista.ficha && !vista.editar && !vista.correo) { window.scrollTo(0, 0); return; }
     if (t === 'paquetes' && paquetes === null) cargarPaquetes();
-    ir({ tab: t, ficha: '', editar: null, foco: '', ajustes: false });
+    ir({ tab: t, ficha: '', editar: null, foco: '', correo: '', ajustes: false });
   };
 });
-/* Botón «📧 Ver el correo» de Telegram: llega aquí con ?correo=… y lo abro en la app de Gmail */
-(function () {
-  var m = /[?&]correo=([0-9a-f]{8,24})(?:&|$)/.exec(location.search);
-  if (!m) return;
-  try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
-  var url = enlaceGmail(m[1]);
-  var caja = document.createElement('div');
-  caja.className = 'abre-correo'; caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Abrir el correo');
-  var android = /Android/i.test(navigator.userAgent);
-  caja.innerHTML = '<span>📧 ' + (android ? 'Abriendo el correo en Gmail…' : 'El correo del aviso') + '</span><a href="' + esc(url) + '"' + (android ? '' : ' target="_blank" rel="noopener"') + '>Abrir en Gmail</a><button type="button">Cerrar</button>';
-  caja.querySelector('button').onclick = function () { caja.remove(); };
-  caja.querySelector('a').addEventListener('click', function () { setTimeout(function () { caja.remove(); }, 800); });
-  document.body.appendChild(caja);
-  if (android) setTimeout(function () { location.href = url; }, 150);
-})();
+/* Botón «📧 Ver el correo» de Telegram: llega aquí con ?correo=… y abro ese correo dentro de la app */
+var correoPedido = (/[?&]correo=([0-9a-f]{8,24})(?:&|$)/.exec(location.search) || [])[1] || '';
+if (correoPedido) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {} }
 /* Enlace de configuración (#c=…): al abrirlo, la app queda conectada en este móvil */
 function procesarEnlace() {
   var m = /[#&]c=([A-Za-z0-9_-]+)/.exec(location.hash);
@@ -1062,6 +1081,7 @@ window.addEventListener('hashchange', procesarEnlace);
   var copia = leerCopia();
   if (copia) { datos = copia.datos; recordatorios = copia.recordatorios || []; paquetes = Array.isArray(copia.paquetes) ? copia.paquetes : null; recalcularDias(); pintar(); }
   else $('pantalla').innerHTML = '<div class="vacio">Cargando tus fechas…</div>';
+  if (correoPedido) abrirCorreo(correoPedido);
   cargarPaquetes();
   recargar().then(pintar, function (e) {
     if (e && e.clave) { pedirConfig('La clave guardada ya no vale. Pide el enlace nuevo.'); return; }
