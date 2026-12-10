@@ -354,9 +354,9 @@ function pedir(promesa) {
     .then(function (j) { if (!j.ok) { if (j.clave) throw errorClave(); throw new Error(j.error || 'Error'); } return j.datos; });
 }
 function conTiempo(ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; }
-function leer(accion, cfg) {
+function leer(accion, cfg, ms) {
   cfg = cfg || config;
-  return pedir(fetch(cfg.u + '?accion=' + encodeURIComponent(accion) + '&k=' + encodeURIComponent(cfg.k) + '&t=' + Date.now(), { signal: conTiempo(30000) }));
+  return pedir(fetch(cfg.u + '?accion=' + encodeURIComponent(accion) + '&k=' + encodeURIComponent(cfg.k) + '&t=' + Date.now(), { signal: conTiempo(ms || 30000) }));
 }
 function cambiar(accion, datos) {
   return pedir(fetch(config.u, { method: 'POST', body: JSON.stringify({ k: config.k, accion: accion, datos: datos }), signal: conTiempo(30000) }));
@@ -365,7 +365,8 @@ var api = {
   todo: function () { return leer('todo'); },
   fechas: function () { return leer('fechas'); },
   recordatorios: function () { return leer('recordatorios'); },
-  paquetes: function () { return leer('paquetes'); },
+  paquetes: function () { return leer('paquetes', null, 60000); },
+  paquetesYa: function () { return leer('paquetesYa', null, 60000); },
   guardar: function (d) { return cambiar('guardar', d); },
   hecho: function (id) { return cambiar('hecho', id); },
   pendiente: function (id) { return cambiar('pendiente', id); },
@@ -706,9 +707,11 @@ function paquetesHtml() {
   }
   return h;
 }
-function cargarPaquetes() {
-  if (cargarPaquetes.va) return; cargarPaquetes.va = true;
-  api.paquetes().then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; cargarPaquetes.fresco = true; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar && !vista.correo) pintar(); },
+function cargarPaquetes(ya) {
+  // Si una petición se quedó colgada (móvil dormido a medias), no bloquea las siguientes
+  if (cargarPaquetes.va && Date.now() - cargarPaquetes.desde < 70000) return;
+  cargarPaquetes.va = true; cargarPaquetes.desde = Date.now();
+  (ya && api.paquetesYa ? api.paquetesYa() : api.paquetes()).then(function (l) { cargarPaquetes.va = false; cargarPaquetes.error = false; cargarPaquetes.fresco = true; paquetes = l || []; guardarCopia(); if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar && !vista.correo) pintar(); },
     function () { cargarPaquetes.va = false; cargarPaquetes.error = true; if (paquetes === null) paquetes = []; if ((vista.tab === 'paquetes' || vista.tab === 'inicio') && !vista.ficha && !vista.editar && !vista.correo) pintar(); if (vista.tab === 'paquetes') aviso('No he podido mirar el correo'); });
 }
 
@@ -1048,7 +1051,8 @@ $('mas').onclick = function () { abrirEditar(null); };
 $('ajustes').onclick = function () { abrirAjustes(); };
 $('refrescar').onclick = function () {
   ultimoRefresco = Date.now();
-  cargarPaquetes();
+  cargarPaquetes.fresco = false;
+  cargarPaquetes(true);
   recargar().then(function () { pintar(); aviso('Actualizado'); }, function () { aviso('Sin conexión: te enseño lo último que tenía'); });
 };
 /* Se actualiza sola: al volver a abrir la app (si hace más de 2 min) y cada 15 min mientras está abierta.
